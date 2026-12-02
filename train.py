@@ -1,3 +1,6 @@
+import os
+import matplotlib.pyplot as plt
+
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
@@ -50,6 +53,8 @@ def train_loop(dataloader,model,loss_fn,optimizer,device):
     # устанавливаем модель в режим обучения
     # хотя в данном случае это необязательно, но в целом может быть важно для пакетной нормализации и отсева слоев
     model.train()
+    total_loss = 0 
+
     for batch,(X,y) in enumerate(dataloader):
 
         # перемещаем тензоры на устройство
@@ -66,12 +71,16 @@ def train_loop(dataloader,model,loss_fn,optimizer,device):
         optimizer.step()     # обновляем веса
         optimizer.zero_grad()   # сбрасываем градиенты с прошлого шага
 
+        total_loss += loss.item()
+
         '''Каждые 100 пакетов строки печатают текущую ошибку и сколько картинок обработано из 60 000. 
         По этому выводу видно, что обучение идёт: loss от строки к строке (и от эпохи к эпохе) 
         должен постепенно уменьшаться.'''
         if batch % 100 == 0:
             current = batch * batch_size + len(X)
             print(f"loss: {loss.item():>7f}  [{current:>5d}/{size:>5d}]")
+
+    return total_loss/len(dataloader)  # train_loop возвращает средний loss за эпоху
 
 def test_loop(dataloader,model,loss_fn,device):
     # устанавливаем модель в режим оценки
@@ -98,6 +107,8 @@ def test_loop(dataloader,model,loss_fn,device):
     correct /= size
     print(f"Test error: \n Accuracy: {(100*correct):>0.1f}%, Avg Loss: {test_loss:>8f} \n")
 
+    return test_loss,correct     # test_loop возвращает loss и точность
+
 # обучаем устройство для обучения модели
 device = torch.accelerator.current_accelerator().type if torch.accelerator.is_available() else "cpu"
 print(device)
@@ -111,8 +122,37 @@ loss_fn = nn.CrossEntropyLoss()
 # он обновляем веса модели, основываясь на данных
 optimizer = torch.optim.SGD(model.parameters(),lr=learning_rate) 
 
+
+history = {"train_loss":[],"test_loss":[],"test_acc":[]}
+
 for t in range(epochs):
     print(f"Эпоха {t+1}\n----------------------------")
-    train_loop(train_dataloader,model,loss_fn,optimizer,device)
-    test_loop(test_dataloader,model,loss_fn,device)
+    train_loss = train_loop(train_dataloader,model,loss_fn,optimizer,device)
+    test_loss,test_acc = test_loop(test_dataloader,model,loss_fn,device)
+
+    history["train_loss"].append(train_loss)
+    history["test_loss"].append(test_loss)
+    history["test_acc"].append(test_acc)
 print("Завершено!")
+
+
+#------График-------
+epochs_range = range(1,epochs+1)
+fig,(ax1,ax2) = plt.subplots(1,2,figsize=(11,4))
+
+ax1.plot(epochs_range, history["train_loss"],marker="o",label="train")
+ax1.plot(epochs_range,history["test_loss"],marker="o",label="test")
+ax1.set_title("Loss")
+ax1.set_xlabel("Эпоха")
+ax1.set_xticks(epochs_range)
+ax1.legend()
+
+ax2.plot(epochs_range,[100 * a for a in history["test_acc"]],marker="o",color="green")
+ax2.set_title("Точность на тесте, %")
+ax2.set_xlabel("Эпоха")
+ax2.set_xticks(epochs_range)
+
+plt.tight_layout()
+os.makedirs("results",exist_ok=True)             # создаём папку, если её нет
+plt.savefig("results/baseline_mpl.png",dpi=120)  # сохраняем картинку для README
+plt.show()
