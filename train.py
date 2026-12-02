@@ -9,7 +9,7 @@ from torchvision.transforms import ToTensor
 
 torch.manual_seed(42)   # фиксируем случайность, чтобы результаты повторялись
 
-learning_rate = 1e-3      # скорость обучения
+learning_rate = 1e-1      # скорость обучения
 batch_size = 64           # размер пакета
 epochs = 5                # количество эпох
 
@@ -18,7 +18,7 @@ train_data = datasets.FashionMNIST(
     train=True,
     download=True,
     transform=ToTensor())
-
+learning_rate
 test_data = datasets.FashionMNIST(
     root="data",
     train=False,
@@ -152,7 +152,9 @@ ax2.set_title("Точность на тесте, %")
 ax2.set_xlabel("Эпоха")
 ax2.set_xticks(epochs_range)
 
+plt.suptitle(f"MLP, SGD, lr={learning_rate}, ep={epochs}")
+
 plt.tight_layout()
 os.makedirs("results",exist_ok=True)             # создаём папку, если её нет
-plt.savefig("results/baseline_mpl.png",dpi=120)  # сохраняем картинку для README
+plt.savefig(f"results/mpl_sgd_lr{learning_rate}_ep{epochs}.png",dpi=120)  # сохраняем картинку для README
 plt.show()
