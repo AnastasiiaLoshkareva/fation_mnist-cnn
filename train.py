@@ -9,9 +9,10 @@ from torchvision.transforms import ToTensor
 
 torch.manual_seed(42)   # фиксируем случайность, чтобы результаты повторялись
 
-learning_rate = 1e-1      # скорость обучения
+learning_rate = 1e-3      # скорость обучения
 batch_size = 64           # размер пакета
 epochs = 5                # количество эпох
+optimizer_name = "Adam"   # "SGD" или "Adam"
 
 train_data = datasets.FashionMNIST(
     root="data",
@@ -118,9 +119,15 @@ model = NeuralNetwork().to(device)     # устанавливаем модель
 # CrossEntropyLoss отлично подходить для классификации
 loss_fn = nn.CrossEntropyLoss()
 
-# устанавливаем оптимизатор SGD(стахостический нрадиентный спуск)
-# он обновляем веса модели, основываясь на данных
-optimizer = torch.optim.SGD(model.parameters(),lr=learning_rate) 
+# устанавливаем оптимизатор 
+# SGD(стахостический градиентный спуск) - он обновляет веса модели, основываясь на данных
+# Или  Adam,  
+# в отличие от SGD, подстраивает размер шага отдельно для каждого веса, 
+# поэтому для него стандартный стартовый lr равен 1e-3.
+if optimizer_name == "SGD":
+    optimizer = torch.optim.SGD(model.parameters(),lr=learning_rate) 
+else:
+    optimizer = torch.optim.Adam(model.parameters(),lr=learning_rate)
 
 
 history = {"train_loss":[],"test_loss":[],"test_acc":[]}
@@ -152,9 +159,9 @@ ax2.set_title("Точность на тесте, %")
 ax2.set_xlabel("Эпоха")
 ax2.set_xticks(epochs_range)
 
-plt.suptitle(f"MLP, SGD, lr={learning_rate}, ep={epochs}")
+plt.suptitle(f"MLP, {optimizer_name}, lr={learning_rate}, ep={epochs}")
 
 plt.tight_layout()
 os.makedirs("results",exist_ok=True)             # создаём папку, если её нет
-plt.savefig(f"results/mpl_sgd_lr{learning_rate}_ep{epochs}.png",dpi=120)  # сохраняем картинку для README
+plt.savefig(f"results/mpl_{optimizer_name.lower()}_lr{learning_rate}_ep{epochs}.png",dpi=120)  # сохраняем картинку для README
 plt.show()
