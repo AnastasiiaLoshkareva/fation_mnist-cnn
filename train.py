@@ -11,7 +11,7 @@ torch.manual_seed(42)   # фиксируем случайность, чтобы 
 
 learning_rate = 1e-3      # скорость обучения
 batch_size = 64           # размер пакета
-epochs = 5                # количество эпох
+epochs = 20                # количество эпох 5/20
 optimizer_name = "Adam"   # "SGD" или "Adam"
 
 train_data = datasets.FashionMNIST(
@@ -127,7 +127,7 @@ loss_fn = nn.CrossEntropyLoss()
 if optimizer_name == "SGD":
     optimizer = torch.optim.SGD(model.parameters(),lr=learning_rate) 
 else:
-    optimizer = torch.optim.Adam(model.parameters(),lr=learning_rate)
+    optimizer = torch.optim.Adam(model.parameters(),lr=learning_rate)  # для Adam
 
 
 history = {"train_loss":[],"test_loss":[],"test_acc":[]}
@@ -141,6 +141,15 @@ for t in range(epochs):
     history["test_loss"].append(test_loss)
     history["test_acc"].append(test_acc)
 print("Завершено!")
+
+best_acc = max(history["test_acc"])
+best_epoch = history["test_acc"].index(best_acc)+1
+
+best_loss = min(history["test_loss"])
+best_loss_epoch = history["test_loss"].index(best_loss)+1
+
+print(f"Лучшая точность Accuracy: {100 * best_acc:.1f}% на эпохе {best_epoch}")
+print(f"Минимальный test loss: {best_loss:.4f} на эпохе {best_loss_epoch}")
 
 
 #------График-------
