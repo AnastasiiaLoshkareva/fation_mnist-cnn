@@ -7,15 +7,18 @@ from torch.utils.data import DataLoader, random_split
 from torchvision import datasets
 from torchvision.transforms import ToTensor
 
+import time    # т.к. CNN обучается медленнее, чем MLP зафиксируем время
+
 torch.manual_seed(42)   # фиксируем случайность, чтобы результаты повторялись
 
 # Гиперпараметры
-learning_rate = 1e-3          # скорость обучения
-batch_size = 64               # размер пакета
-epochs = 20                   # количество эпох 5/20
-optimizer_name = "Adam"       # "SGD" или "Adam"
-patience = 5                  # сколько эпох ждать улучшения val loss
-model_path = "best_mlp.pth"   # куда сохранять лучшие веса
+learning_rate = 1e-3                   # скорость обучения
+batch_size = 64                        # размер пакета
+epochs = 20                            # количество эпох 5/20
+optimizer_name = "Adam"                # "SGD" или "Adam"
+patience = 5                           # сколько эпох ждать улучшения val loss
+model_name = "cnn"                     # "mlp" или "cnn"
+model_path = f"best_{model_name}.pth"  # у каждой модели свой файл весов
 
 
 # Данные
@@ -43,7 +46,7 @@ train_dataloader = DataLoader(train_data,batch_size=batch_size, shuffle=True)
 val_dataloader = DataLoader(val_data,batch_size=batch_size)
 test_dataloader = DataLoader(test_data,batch_size=batch_size)
 
-# Модель
+# Модель MLP
 class NeuralNetwork(nn.Module):
     def __init__(self):
         super().__init__()
@@ -60,6 +63,32 @@ class NeuralNetwork(nn.Module):
         x=self.flatten(x)
         logits=self.linear_relu_stack(x)
         return logits
+
+# Сверточная Нейронная сеть CNN
+class CNN(nn.Module):
+    def __init__(self):
+        super().__init__()
+        # Извлечение признаков: два блока Conv - ReLU - MaxPool
+        self.features = nn.Sequential(
+            nn.Conv2d(1, 32, kernel_size=3, padding=1),   # 1×28×28  → 32×28×28
+            nn.ReLU(),
+            nn.MaxPool2d(2),                               #          → 32×14×14
+            nn.Conv2d(32, 64, kernel_size=3, padding=1),   # 32×14×14  → 64×14×14
+            nn.ReLU(),
+            nn.MaxPool2d(2)                                #          → 64×7×7
+        )
+        # Классификатор: маленький MLP
+        self.classifier = nn.Sequential(
+            nn.Flatten(),                          # 3136
+            nn.Linear(64 * 7 * 7, 128),
+            nn.ReLU(),
+            nn.Linear(128, 10)                    #          → 10 классов
+        )
+
+    def forward(self,x):
+        x = self.features(x)
+        return self.classifier(x)
+
 
 # Обучение модели
 def train_loop(dataloader,model,loss_fn,optimizer,device):
@@ -129,7 +158,25 @@ def evaluate(dataloader,model,loss_fn,device,name):
 # обучаем устройство для обучения модели
 device = torch.accelerator.current_accelerator().type if torch.accelerator.is_available() else "cpu"
 print(device)
-model = NeuralNetwork().to(device)     # устанавливаем модель и перемещаем ее на устройство
+
+# выбираем модель MLP или CNN
+if model_name == "cnn":
+    model = CNN().to(device)               # устанавливаем модель и перемещаем ее на устройство
+else:
+    model = NeuralNetwork().to(device)     # устанавливаем модель и перемещаем ее на устройство
+
+'''Строка n_params считает все обучаемые числа модели: model.parameters() перебирает все тензоры весов, 
+а .numel() возвращает количество чисел в тензоре.
+model.parameters(): все тензоры весов модели
+Каждый обучаемый слой хранит свои веса в тензорах. 
+У Conv2d и Linear их по два: матрица весов (weight) и сдвиг (bias). 
+model.parameters() перебирает их все по очереди.'''
+n_params = sum(p.numel() for p in model.parameters())
+
+
+
+#  :, в f-строке разделяет тысячи запятыми, чтобы большое число легко читалось
+print(f"Модель: {model_name.upper()}, параметров: {n_params:,}")
 
 # устанавливаем функцию потерь
 # CrossEntropyLoss отлично подходить для классификации
@@ -152,6 +199,7 @@ best_val_loss = float("inf")       # начальное значение зад�
 best_epoch = 0
 epochs_without_improvement = 0
 
+start = time.time()
 for t in range(epochs):
     print(f"Эпоха {t+1}\n----------------------------")
     train_loss = train_loop(train_dataloader,model,loss_fn,optimizer,device)
@@ -162,11 +210,14 @@ for t in range(epochs):
     history["val_acc"].append(val_acc)
 
     # Сохраняем веса, если val_loss улучшился
+    # После каждой эпохи сравниваем val loss с лучшим. Если стало лучше, сохраняем state_dict в файл
     if val_loss < best_val_loss:
         best_val_loss = val_loss
         best_epoch = t + 1
         epochs_without_improvement = 0
-        # После каждой эпохи сравниваем val loss с лучшим. Если стало лучше, сохраняем state_dict в файл
+        
+        '''model.state_dict() — словарь со всеми весами модели: ключ — имя слоя, значение — тензор весов. 
+        Например, 'linear_relu_stack.0.weight' → матрица 512×784'''
         torch.save(model.state_dict(), model_path)
         print("  -> val loss улучшился, веса сохранены")
     else:
@@ -182,6 +233,9 @@ for t in range(epochs):
 # Сначала загружаем сохранённые веса лучшей эпохи (а не последней, уже переобученной)
 model.load_state_dict(torch.load(model_path, weights_only=True))   # берем лучшие веса
 print(f"Лучшая эпоха по val loss: {best_epoch} (val loss {best_val_loss:.4f})")
+
+# выводим время обучения модели
+print(f"Время обучения: {time.time() - start:.0f} с")
 # один раз считаем точность на тесте
 test_loss,test_acc = evaluate(test_dataloader,model,loss_fn,device,"TEST")
 
@@ -206,8 +260,8 @@ ax2.set_title("Точность на validation, %")
 ax2.set_xlabel("Эпоха")
 ax2.set_xticks(epochs_range)
 
-fig.suptitle(f"MLP, {optimizer_name}, lr={learning_rate} | test acc = {100 * test_acc:.1f}%")
+fig.suptitle(f"{model_name.upper()}, {optimizer_name}, lr={learning_rate} | test acc = {100 * test_acc:.1f}%")
 plt.tight_layout()
 os.makedirs("results", exist_ok=True)
-plt.savefig(f"results/mlp_{optimizer_name.lower()}_lr{learning_rate}_val.png", dpi=120)
+plt.savefig(f"results/{model_name}_{optimizer_name.lower()}_lr{learning_rate}_val.png", dpi=120)
 plt.show()
