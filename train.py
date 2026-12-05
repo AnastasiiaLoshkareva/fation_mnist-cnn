@@ -17,7 +17,7 @@ batch_size = 64                        # размер пакета
 epochs = 20                            # количество эпох 5/20
 optimizer_name = "Adam"                # "SGD" или "Adam"
 patience = 5                           # сколько эпох ждать улучшения val loss
-model_name = "cnn"                     # "mlp" или "cnn"
+model_name = "mlp"                     # "mlp" или "cnn"
 model_path = f"best_{model_name}.pth"  # у каждой модели свой файл весов
 
 
@@ -161,9 +161,9 @@ print(device)
 
 # выбираем модель MLP или CNN
 if model_name == "cnn":
-    model = CNN().to(device)               # устанавливаем модель и перемещаем ее на устройство
+    model = CNN().to(device)               # cnn устанавливаем модель и перемещаем ее на устройство
 else:
-    model = NeuralNetwork().to(device)     # устанавливаем модель и перемещаем ее на устройство
+    model = NeuralNetwork().to(device)     # mlp устанавливаем модель и перемещаем ее на устройство
 
 '''Строка n_params считает все обучаемые числа модели: model.parameters() перебирает все тензоры весов, 
 а .numel() возвращает количество чисел в тензоре.
