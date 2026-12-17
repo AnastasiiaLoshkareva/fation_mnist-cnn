@@ -1,157 +1,159 @@
-# FashionMNIST: от MLP к CNN
+# FashionMNIST: from MLP to CNN
 
-Классификация изображений одежды из датасета **FashionMNIST** на PyTorch. Проект проходит путь от базовой полносвязной сети из учебника до свёрточной нейросети и показывает, как каждое изменение влияет на качество: подбор learning rate, выбор оптимизатора, борьба с переобучением, переход к CNN и разбор ошибок модели.
+**English** | [Русский](README.ru.md)
 
-## Итоговые результаты
+Clothing image classification on the **FashionMNIST** dataset with PyTorch. The project goes from a basic fully connected network taken from a tutorial to a convolutional neural network, and shows how each change affects quality: learning rate tuning, optimizer choice, fighting overfitting, switching to a CNN, and analyzing the model's errors.
 
-| Модель | Параметров | Test accuracy |
+## Final results
+
+| Model | Parameters | Test accuracy |
 |---|---|---|
-| MLP, baseline из учебника (SGD, lr=1e-3, 5 эпох) | 669 706 | 64.1% |
-| MLP, Adam + validation + ранняя остановка | 669 706 | 88.9% |
-| CNN (2 свёрточных блока) | 421 642 | 92.0% |
-| **CNN + Dropout 0.5** | **421 642** | **92.3%** |
+| MLP, tutorial baseline (SGD, lr=1e-3, 5 epochs) | 669,706 | 64.1% |
+| MLP, Adam + validation + early stopping | 669,706 | 88.9% |
+| CNN (2 convolutional blocks) | 421,642 | 92.0% |
+| **CNN + Dropout 0.5** | **421,642** | **92.3%** |
 
-**Главное:** CNN при в 1.6 раза меньшем числе параметров ошибается примерно на 28% реже, чем лучшая MLP.
+**Key takeaway:** with 1.6× fewer parameters, the CNN makes about 28% fewer errors than the best MLP.
 
-![CNN + Dropout: кривые обучения](results/cnn_do0.5_adam_lr0.001_val.png)
+![CNN + Dropout: training curves](results/cnn_do0.5_adam_lr0.001_val.png)
 
-## Данные
+## Data
 
-[FashionMNIST](https://github.com/zalandoresearch/fashion-mnist): 70 000 чёрно-белых изображений 28×28, 10 классов одежды и обуви (T-shirt/top, Trouser, Pullover, Dress, Coat, Sandal, Shirt, Sneaker, Bag, Ankle boot).
+[FashionMNIST](https://github.com/zalandoresearch/fashion-mnist): 70,000 grayscale 28×28 images in 10 classes of clothing and footwear (T-shirt/top, Trouser, Pullover, Dress, Coat, Sandal, Shirt, Sneaker, Bag, Ankle boot).
 
-Разбиение:
+Split:
 
-| Выборка | Размер | Назначение |
+| Subset | Size | Purpose |
 |---|---|---|
-| train | 50 000 | обучение |
-| validation | 10 000 | выбор лучшей эпохи и гиперпараметров, ранняя остановка |
-| test | 10 000 | итоговая оценка, один раз на лучших весах |
+| train | 50,000 | training |
+| validation | 10,000 | choosing the best epoch and hyperparameters, early stopping |
+| test | 10,000 | final evaluation, run once on the best weights |
 
-## Структура проекта
+## Project structure
 
 ```
 fashion-mnist-cnn/
-├── model.py           # архитектуры: MLP (NeuralNetwork) и CNN
-├── train.py           # обучение: validation, ранняя остановка, сохранение лучших весов, графики
-├── evaluate.py        # анализ обученной модели: confusion matrix, точность по классам, ошибки
-├── check.py           # проверка окружения
+├── model.py           # architectures: MLP (NeuralNetwork) and CNN
+├── train.py           # training: validation, early stopping, best checkpoint, plots
+├── evaluate.py        # analysis of the trained model: confusion matrix, per-class accuracy, errors
+├── check.py           # environment check
 ├── requirements.txt
-└── results/           # графики и картинки
+└── results/           # plots and figures
 ```
 
-## Как запустить
+## How to run
 
 ```bash
-git clone https://github.com/AnastasiiaLoshkareva/fashion-mnist-cnn.git
+git clone https://github.com/<username>/fashion-mnist-cnn.git
 cd fashion-mnist-cnn
 
 python -m venv .venv
-source .venv/Scripts/activate        # Windows (Git Bash); на Linux/macOS: source .venv/bin/activate
+source .venv/Scripts/activate        # Windows (Git Bash); on Linux/macOS: source .venv/bin/activate
 python -m pip install -r requirements.txt
 
-python train.py       # обучение; модель и гиперпараметры задаются в начале файла
-python evaluate.py    # анализ ошибок обученной CNN
+python train.py       # training; model and hyperparameters are set at the top of the file
+python evaluate.py    # error analysis of the trained CNN
 ```
 
-Основные настройки в начале `train.py`:
+Main settings at the top of `train.py`:
 
 ```python
-model_name = "cnn"     # "mlp" или "cnn"
-dropout = 0.5          # 0 — без Dropout
+model_name = "cnn"     # "mlp" or "cnn"
+dropout = 0.5          # 0 means no Dropout
 learning_rate = 1e-3
 optimizer_name = "Adam"
-epochs = 30            # максимум; ранняя остановка может закончить раньше
+epochs = 30            # upper limit; early stopping may finish earlier
 patience = 5
 ```
 
-Датасет скачивается автоматически при первом запуске. Все эксперименты воспроизводимы благодаря `torch.manual_seed(42)` и фиксированному разбиению на выборки.
+The dataset is downloaded automatically on the first run. All experiments are reproducible thanks to `torch.manual_seed(42)` and a fixed data split.
 
-## Ход экспериментов
+## Experiments
 
-### Этап 1. MLP: learning rate и оптимизатор
+### Stage 1. MLP: learning rate and optimizer
 
-Архитектура: `784 → 512 → 512 → 10` (ReLU), 5 эпох. Меняется по одному параметру за раз.
+Architecture: `784 → 512 → 512 → 10` (ReLU), 5 epochs. One parameter is changed at a time.
 
-| Оптимизатор | lr | Test accuracy |
+| Optimizer | lr | Test accuracy |
 |---|---|---|
 | SGD | 1e-3 | 64.1% |
 | SGD | 1e-2 | ≈ 81% |
 | SGD | 1e-1 | ≈ 85.5% |
 | Adam | 1e-3 | 86.8% |
 
-- С SGD и маленьким lr модель **недообучена**: loss равномерно падает и не выходит на плато, шаги обновления слишком мелкие.
-- **Adam** при том же lr=1e-3 уже после первой эпохи дал 84.2% против 50.9% у SGD. Adam подстраивает размер шага отдельно для каждого веса по истории его градиентов, поэтому гораздо менее чувствителен к выбору lr.
+- With SGD and a small lr the model is **underfitted**: the loss keeps decreasing steadily without reaching a plateau, because the update steps are too small.
+- **Adam** with the same lr=1e-3 reached 84.2% after the first epoch, versus 50.9% for SGD. Adam adapts the step size for each weight individually based on the history of its gradients, which makes it much less sensitive to the choice of lr.
 
-### Этап 2. Число эпох и переобучение
+### Stage 2. Number of epochs and overfitting
 
-MLP с Adam на 20 эпохах:
+MLP with Adam for 20 epochs:
 
-![MLP: переобучение](results/mlp_adam_lr0.001_ep20.png)
+![MLP: overfitting](results/mlp_adam_lr0.001_ep20.png)
 
-- Train loss падает всё обучение (0.49 → 0.13), а test loss после 6–11 эпохи **растёт** (0.36 → 0.47). Это классическое переобучение.
-- При этом accuracy держится на плато около 88%. Метрики расходятся, потому что loss учитывает **уверенность** модели: переобученная модель становится самоуверенной в своих ошибках, и loss растёт раньше, чем падает точность.
+- Train loss keeps decreasing throughout training (0.49 → 0.13), while test loss **rises** after epochs 6–11 (0.36 → 0.47). This is classic overfitting.
+- Meanwhile, accuracy stays on a plateau around 88%. The metrics diverge because loss also accounts for the model's **confidence**: an overfitted model becomes overconfident in its mistakes, so the loss starts growing before accuracy drops.
 
-### Этап 3. Правильная схема оценки: validation и ранняя остановка
+### Stage 3. Proper evaluation: validation and early stopping
 
-На этапах 1–2 модель оценивалась на тестовой выборке, и по ней же выбиралась лучшая эпоха. Это даёт завышенную оценку, ведь мы подстраиваемся под тест. Поэтому дальше используется схема **train / validation / test**:
+In stages 1–2 the model was evaluated on the test set, and the best epoch was chosen on it as well. This gives an optimistic estimate, since we effectively tune to the test set. From here on, a **train / validation / test** scheme is used:
 
-- обучающие данные разделены на 50 000 / 10 000 (`random_split` с фиксированным seed);
-- после каждой эпохи считается **val loss**; при улучшении веса сохраняются (`state_dict`);
-- **ранняя остановка**: обучение прекращается, если val loss не улучшался 5 эпох подряд;
-- тест запускается **один раз** на весах лучшей эпохи.
+- the training data is split into 50,000 / 10,000 (`random_split` with a fixed seed);
+- **val loss** is computed after each epoch; when it improves, the weights are saved (`state_dict`);
+- **early stopping**: training stops if val loss has not improved for 5 epochs in a row;
+- the test set is evaluated **once**, on the weights of the best epoch.
 
-Итог MLP по этой схеме: **88.9%** на тесте (лучшая эпоха 10, val 89.4%).
+Final MLP result under this scheme: **88.9%** on test (best epoch 10, val 89.4%).
 
-### Этап 4. CNN
+### Stage 4. CNN
 
 ```
-Вход 1×28×28
+Input 1×28×28
 → Conv 3×3 (32) + ReLU → MaxPool 2×2   →  32×14×14
 → Conv 3×3 (64) + ReLU → MaxPool 2×2   →  64×7×7
 → Flatten → Linear(3136, 128) + ReLU → Linear(128, 10)
 ```
 
-![CNN: кривые обучения](results/cnn_adam_lr0.001_val.png)
+![CNN: training curves](results/cnn_adam_lr0.001_val.png)
 
 | | MLP | CNN |
 |---|---|---|
-| Параметров | 669 706 | **421 642** |
-| Лучшая эпоха | 10 | **8** |
-| Время обучения (CPU) | **199 с** (≈13 с/эпоха) | 491 с (≈38 с/эпоха) |
+| Parameters | 669,706 | **421,642** |
+| Best epoch | 10 | **8** |
+| Training time (CPU) | **199 s** (≈13 s/epoch) | 491 s (≈38 s/epoch) |
 | Test accuracy | 88.9% | **92.0%** |
-| Доля ошибок | 11.1% | **8.0%** |
+| Error rate | 11.1% | **8.0%** |
 
-- MLP после `Flatten` теряет информацию о соседстве пикселей. Свёртки используют маленькие фильтры с общими весами, которые скользят по изображению: модель учитывает локальную структуру и устойчива к сдвигам объекта.
-- **Параметров меньше, а обучение медленнее.** Число параметров и объём вычислений — разные вещи: каждый вес свёртки применяется во всех позициях изображения. На одну картинку CNN выполняет примерно в 6 раз больше умножений, чем MLP. Общие веса экономят память, но не вычисления.
-- CNN переобучается быстрее: после 8-й эпохи val loss растёт с 0.214 до 0.253.
+- After `Flatten`, an MLP loses information about which pixels are neighbors. Convolutions use small filters with shared weights that slide across the image, so the model captures local structure and is robust to small shifts of the object.
+- **Fewer parameters, yet slower training.** The number of parameters and the amount of computation are different things: each convolution weight is applied at every position of the image. Per image, the CNN performs roughly 6× more multiplications than the MLP. Shared weights save memory, not computation.
+- The CNN overfits faster: after epoch 8, val loss rises from 0.214 to 0.253.
 
-### Этап 5. Dropout
+### Stage 5. Dropout
 
-`nn.Dropout(0.5)` перед классификатором: на вход слоя `Linear(3136, 128)`, в котором около 95% всех параметров модели.
+`nn.Dropout(0.5)` before the classifier: on the input of the `Linear(3136, 128)` layer, which holds about 95% of all model parameters.
 
 ![CNN + Dropout](results/cnn_do0.5_adam_lr0.001_val.png)
 
 | | CNN | CNN + Dropout |
 |---|---|---|
-| Лучшая эпоха | 8 | 19 |
-| Лучший val loss | 0.214 | **0.199** |
-| Val loss в конце обучения | 0.253, растёт | 0.218, почти ровный |
+| Best epoch | 8 | 19 |
+| Best val loss | 0.214 | **0.199** |
+| Val loss at the end of training | 0.253, rising | 0.218, nearly flat |
 | Test accuracy | 92.0% | **92.3%** |
-| Время | 491 с | 769 с |
+| Time | 491 s | 769 s |
 
-- Dropout заметно **снизил переобучение**: val loss больше не растёт после минимума.
-- Train loss стал выше, а в первые эпохи он даже выше validation loss. Это ожидаемо: при обучении часть нейронов выключена, а при проверке (`model.eval()`) работают все.
-- Прирост точности **+0.3 п.п.** находится в пределах разброса одного запуска (около 30 картинок из 10 000). Чтобы уверенно утверждать улучшение, нужно усреднить несколько запусков с разными seed.
+- Dropout clearly **reduced overfitting**: val loss no longer rises after reaching its minimum.
+- Train loss became higher, and during the first epochs it is even higher than validation loss. This is expected: during training some neurons are switched off, while during evaluation (`model.eval()`) all of them are active.
+- The accuracy gain of **+0.3 pp** is within the variance of a single run (about 30 images out of 10,000). To claim a real improvement, results should be averaged over several runs with different seeds.
 
-## Анализ ошибок CNN
+## CNN error analysis
 
-Анализ выполнен для CNN без Dropout (`best_cnn.pth`, 92.0%) скриптом `evaluate.py`.
+The analysis was done for the CNN without Dropout (`best_cnn.pth`, 92.0%) using `evaluate.py`.
 
 ![Confusion matrix](results/cnn_confusion_matrix.png)
 
-### Точность по классам
+### Per-class accuracy
 
-| Класс | Точность | | Класс | Точность |
+| Class | Accuracy | | Class | Accuracy |
 |---|---|---|---|---|
 | Trouser | 98.6% | | Ankle boot | 96.0% |
 | Sandal | 98.3% | | Dress | 95.2% |
@@ -160,9 +162,9 @@ MLP с Adam на 20 эпохах:
 | | | | Pullover | 87.0% |
 | | | | **Shirt** | **70.9%** |
 
-### Самые частые ошибки
+### Most frequent errors
 
-| Истинный класс | Предсказан как | Раз |
+| True class | Predicted as | Count |
 |---|---|---|
 | Shirt | T-shirt/top | 103 |
 | Shirt | Coat | 84 |
@@ -170,37 +172,35 @@ MLP с Adam на 20 эпохах:
 | Pullover | Coat | 67 |
 | Shirt | Pullover | 54 |
 
-### Выводы
+### Findings
 
-- **Почти все ошибки — внутри группы верхней одежды** (футболка, пуловер, пальто, рубашка). В разрешении 28×28 они различаются деталями в несколько пикселей: пуговицы, воротник, фактура ткани.
-- **Рубашка — самый сложный класс**: на неё приходится больше трети всех ошибок модели.
-- **Обувь путается только с обувью**, а брюки и сумки распознаются почти безошибочно. Модель надёжно выучила крупные группы и ошибается в деталях внутри группы.
+- **Almost all errors happen within the upper-body clothing group** (T-shirt, pullover, coat, shirt). At 28×28 resolution these classes differ by details only a few pixels in size: buttons, collars, fabric texture.
+- **Shirt is the hardest class**: it accounts for more than a third of all the model's errors.
+- **Footwear is only confused with other footwear**, and trousers and bags are recognized almost perfectly. The model has reliably learned the broad groups and makes mistakes on details within a group.
 
-![Рубашки, принятые за футболки](results/cnn_errors_shirt_as_tshirt.png)
+![Shirts predicted as T-shirts](results/cnn_errors_shirt_as_tshirt.png)
 
-- Рубашки, принятые за футболки, почти всегда **с коротким рукавом и без заметных пуговиц**. Модель ошибается на них уверенно (часто 80–94%): похоже, она выучила упрощённое правило «короткий рукав → футболка».
-- Часть ошибок, по-видимому, связана с **ошибками разметки**: в тесте встречаются «сумки», которые выглядят как майка или кофта.
+- Shirts predicted as T-shirts are almost always **short-sleeved with no visible buttons**. The model is often confident in these mistakes (80–94%): it seems to have learned a simplified rule "short sleeves → T-shirt".
+- Some errors appear to be caused by **labeling mistakes**: the test set contains "bags" that look like a tank top or a sweatshirt.
 
-![Случайные ошибки](results/cnn_errors_random.png)
+![Random errors](results/cnn_errors_random.png)
 
-- На многих ошибочных примерах модель **сомневается** (уверенность 40–60%), и такие картинки неоднозначны и для человека.
+- On many misclassified examples the model is **uncertain** (40–60% confidence), and these images are ambiguous for a human too.
 
-## Ограничения
+## Limitations
 
-- Каждая конфигурация обучалась **один раз** (один seed), поэтому разница в несколько десятых процента статистически ненадёжна.
-- На этапах 1–2 лучшая эпоха выбиралась по тестовой выборке. Итоговые результаты (этапы 3–5) получены по корректной схеме train / validation / test.
-- Обучение на CPU, поэтому архитектуры и число экспериментов выбраны небольшими.
+- Each configuration was trained **once** (single seed), so differences of a few tenths of a percent are not statistically reliable.
+- In stages 1–2 the best epoch was chosen on the test set. The final results (stages 3–5) were obtained with a proper train / validation / test scheme.
+- Training was done on CPU, so the architectures and the number of experiments were kept small.
 
-## Что можно улучшить
+## Possible improvements
 
-- **BatchNorm** после свёрточных слоёв для более быстрого и стабильного обучения.
-- **Аугментации** (сдвиги, отражения) против переобучения.
-- **Global Average Pooling** вместо `Flatten + Linear(3136, 128)`: в сотни раз меньше параметров в классификаторе.
-- Несколько запусков с разными seed и усреднение результатов.
-- Подбор числа фильтров (16/32, 32/64, 64/128).
+- **BatchNorm** after convolutional layers for faster and more stable training.
+- **Data augmentation** (shifts, flips) against overfitting.
+- **Global Average Pooling** instead of `Flatten + Linear(3136, 128)`: hundreds of times fewer parameters in the classifier.
+- Several runs with different seeds and averaged results.
+- Tuning the number of filters (16/32, 32/64, 64/128).
 
-## Стек
+## Tech stack
 
 Python 3.13, PyTorch, torchvision, scikit-learn, matplotlib.
-
-Что не попадает в git: окружение, скачанные данные, веса моделей, кэш Python - gitignore
