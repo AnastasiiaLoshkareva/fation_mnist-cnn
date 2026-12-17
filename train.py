@@ -2,6 +2,7 @@ import os
 import matplotlib.pyplot as plt
 
 import torch
+from torch import nn
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets
 from torchvision.transforms import ToTensor
@@ -13,12 +14,14 @@ torch.manual_seed(42)   # фиксируем случайность, чтобы 
 
 # Гиперпараметры
 learning_rate = 1e-3                   # скорость обучения
-batch_size = 64                        # размер пакета
-epochs = 20                            # количество эпох 5/20
+batch_size = 64                        # размер пакета                       
 optimizer_name = "Adam"                # "SGD" или "Adam"
 patience = 5                           # сколько эпох ждать улучшения val loss
-model_name = "mlp"                     # "mlp" или "cnn"
-model_path = f"best_{model_name}.pth"  # у каждой модели свой файл весов
+model_name = "cnn"                     # "mlp" или "cnn"
+dropout = 0.5                          
+epochs = 30                            # количество эпох 5/20, было 20: с Dropout учится дольше
+run_name = model_name if dropout == 0 else f"{model_name}_do{dropout}"   # имя эксперимента
+model_path = f"best_{run_name}.pth"                                      # у каждой модели свой файл весов, было best_{model_name}.pth 
 
 
 # Данные
@@ -118,7 +121,7 @@ print(device)
 
 # выбираем модель MLP или CNN
 if model_name == "cnn":
-    model = CNN().to(device)               # cnn устанавливаем модель и перемещаем ее на устройство
+    model = CNN(dropout=dropout).to(device)               # cnn устанавливаем модель и перемещаем ее на устройство
 else:
     model = NeuralNetwork().to(device)     # mlp устанавливаем модель и перемещаем ее на устройство
 
@@ -217,8 +220,8 @@ ax2.set_title("Точность на validation, %")
 ax2.set_xlabel("Эпоха")
 ax2.set_xticks(epochs_range)
 
-fig.suptitle(f"{model_name.upper()}, {optimizer_name}, lr={learning_rate} | test acc = {100 * test_acc:.1f}%")
+fig.suptitle(f"{run_name.upper()}, {optimizer_name}, lr={learning_rate} | test acc = {100 * test_acc:.1f}%")
 plt.tight_layout()
 os.makedirs("results", exist_ok=True)
-plt.savefig(f"results/{model_name}_{optimizer_name.lower()}_lr{learning_rate}_val.png", dpi=120)
+plt.savefig(f"results/{run_name}_{optimizer_name.lower()}_lr{learning_rate}_val.png", dpi=120)
 plt.show()

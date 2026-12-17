@@ -20,7 +20,7 @@ class NeuralNetwork(nn.Module):
 
 # Сверточная Нейронная сеть CNN
 class CNN(nn.Module):
-    def __init__(self):
+    def __init__(self, dropout=0.0):      # параметр dropout
         super().__init__()
         # Извлечение признаков: два блока Conv - ReLU - MaxPool
         self.features = nn.Sequential(
@@ -31,6 +31,7 @@ class CNN(nn.Module):
             nn.ReLU(),
             nn.MaxPool2d(2)                                #          → 64×7×7
         )
+        self.dropout = nn.Dropout(dropout)             # отдельно от Sequential чтобы не сдвигать номера слоёв.Тогда старый файл best_cnn.pth перестанет загружаться в новый класс
         # Классификатор: маленький MLP
         self.classifier = nn.Sequential(
             nn.Flatten(),                          # 3136
@@ -41,4 +42,5 @@ class CNN(nn.Module):
 
     def forward(self,x):
         x = self.features(x)
+        x = self.dropout(x)
         return self.classifier(x)
